@@ -43,8 +43,8 @@ marca tres patrones:
 Frecuencia sugerida: revisar a mano al menos una traza completa después de cada cambio de
 prompt o de herramientas, y correr el script antes de cada entrega.
 
-**Verificación en tu máquina (completar tras correr `python -m src.agente_evidencia --demo`):**
-cantidad de trazas: ___ · aprobaciones registradas: ___ · hallazgos del script: ___ .
+**Verificación en tu máquina (corrida con gemini-3.1-flash-lite):**
+antidad de trazas: 4 (2 terminaron en error de cuota del modelo y 2 se completaron: una con aprobación y otra con rechazo) · aprobaciones registradas: 2 (1 aprobada, 1 rechazada) · hallazgos del script: ninguno. Leí a mano la traza del rechazo: la herramienta de riesgo alto devolvió "Envío cancelado" y el agente informó que no se envió nada.
 
 ## 4. Qué hacer ante un comportamiento inesperado
 
