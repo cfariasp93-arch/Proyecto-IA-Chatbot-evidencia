@@ -19,3 +19,11 @@ Thumbs.db
 
 # Logs
 *.log
+
+vectorstore/
+vectorstore_simulado/
+logs/
+registros_latencia_costo_simulado.jsonl
+metricas_recuperacion_simulado.jsonvectorstore/
+vectorstore_simulado/
+logs/
