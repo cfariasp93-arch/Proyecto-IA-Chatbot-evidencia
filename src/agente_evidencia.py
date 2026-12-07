@@ -4,6 +4,7 @@ import re
 import select
 import sys
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,7 +16,8 @@ from src.rag_evidencia import CORPUS, MODELO_CHAT, obtener_clave, texto_de
 RAIZ = Path(__file__).resolve().parent.parent
 ARCHIVO_TRAZAS = RAIZ / "trazas_agente.jsonl"
 ARCHIVO_APROBACIONES = RAIZ / "aprobaciones_agente.jsonl"
-TIMEOUT_APROBACION = 30  # segundos; sin respuesta = rechazado
+TIMEOUT_APROBACION = 60  # segundos; sin respuesta = rechazado
+PAUSA_ENTRE_ENTRADAS_DEMO = 30  # segundos; el nivel gratuito permite ~5 llamadas al modelo por minuto
 
 NIVEL_RIESGO = {
     "buscar_programas": "bajo",
@@ -42,10 +44,21 @@ def _leer_con_hilo(timeout: int):
     return respuesta[0].strip().lower() if respuesta else None
 
 
+def _descartar_entrada_pendiente():
+    """Vacía lo que haya quedado escrito en la consola sin leer. Evita que una "s" tardía
+    (después de que la aprobación venció) apruebe por error una acción posterior."""
+    try:
+        import termios
+        termios.tcflush(sys.stdin, termios.TCIFLUSH)
+    except Exception:
+        pass  # Windows, o la entrada no es una terminal: no hay nada que vaciar
+
+
 def esperar_aprobacion(descripcion: str, timeout: int = TIMEOUT_APROBACION) -> bool:
     """Muestra la acción pendiente y espera "s" por consola. Devuelve True solo si la
     persona responde "s"/"si"/"sí" dentro del tiempo. Cualquier otra cosa, o el
     silencio, es un rechazo (default-deny)."""
+    _descartar_entrada_pendiente()
     print(f"\n[APROBACIÓN REQUERIDA] {descripcion}")
     print(f"¿Apruebas? (s/n) — se rechaza solo en {timeout} s: ", end="", flush=True)
     if sys.platform.startswith("win"):
@@ -55,6 +68,7 @@ def esperar_aprobacion(descripcion: str, timeout: int = TIMEOUT_APROBACION) -> b
         texto = sys.stdin.readline().strip().lower() if listos else None
     if texto is None:
         print("\n(sin respuesta: rechazado)")
+        _descartar_entrada_pendiente()
         return False
     return texto in {"s", "si", "sí"}
 
@@ -188,7 +202,7 @@ def construir_ejecutor():
     from langchain_google_genai import ChatGoogleGenerativeAI
 
     modelo = ChatGoogleGenerativeAI(
-        model=MODELO_CHAT, api_key=obtener_clave(), temperature=0, timeout=30, max_retries=0
+        model=MODELO_CHAT, api_key=obtener_clave(), temperature=0, timeout=60, max_retries=0
     )
     prompt = ChatPromptTemplate.from_messages([
         ("system", INSTRUCCIONES_AGENTE),
@@ -221,14 +235,14 @@ def registrar_traza(entrada, resultado, archivo=None):
             "herramienta": accion.tool,
             "nivel_riesgo": NIVEL_RIESGO.get(accion.tool, "desconocido"),
             "argumentos": _ocultar_argumentos(accion.tool, argumentos),
-            "observacion": str(observacion),
+            "observacion": _ocultar_texto(str(observacion)),
         })
     registro = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "session_id": ID_SESION,
         "entrada": _ocultar_texto(entrada),
         "acciones": acciones,
-        "respuesta_final": _normalizar_salida(resultado.get("output", "")),
+        "respuesta_final": _ocultar_texto(_normalizar_salida(resultado.get("output", ""))),
     }
     with open(archivo or ARCHIVO_TRAZAS, "a", encoding="utf-8") as f:
         f.write(json.dumps(registro, ensure_ascii=False) + "\n")
@@ -240,10 +254,56 @@ def _ocultar_texto(texto: str) -> str:
     return re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", lambda m: _ocultar_correo(m.group(0)), texto)
 
 
-def ejecutar_con_traza(ejecutor, entrada: str, archivo=None):
-    resultado = ejecutor.invoke({"entrada": entrada})
-    registro = registrar_traza(entrada, resultado, archivo)
+ERRORES_TRANSITORIOS = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "high demand", "timeout", "timed out")
+
+
+def es_error_transitorio(error: Exception) -> bool:
+    """True si el error es del tipo 'inténtalo de nuevo' (modelo saturado, límite de uso, tiempo agotado)."""
+    texto = f"{type(error).__name__} {error}".lower()
+    return any(m.lower() in texto for m in ERRORES_TRANSITORIOS)
+
+
+def segundos_de_espera(error: Exception, por_defecto: float) -> float:
+    """Si Google indica "Please retry in 58s", espera ese tiempo (+2 s, máximo 120 s); si no, usa el valor por defecto."""
+    m = re.search(r"retry in ([\d.]+)\s*s", str(error), re.IGNORECASE) or re.search(r"retryDelay'?: '?(\d+)s", str(error))
+    return min(float(m.group(1)) + 2, 120.0) if m else por_defecto
+
+
+def registrar_traza_error(entrada, error, archivo=None):
+    """Deja constancia de una ejecución que terminó en error (solo el tipo de error, sin mensaje)."""
+    registro = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "session_id": ID_SESION,
+        "entrada": _ocultar_texto(entrada),
+        "acciones": [],
+        "respuesta_final": "",
+        "error": type(error).__name__,
+    }
+    with open(archivo or ARCHIVO_TRAZAS, "a", encoding="utf-8") as f:
+        f.write(json.dumps(registro, ensure_ascii=False) + "\n")
     return registro
+
+
+def ejecutar_con_traza(ejecutor, entrada: str, archivo=None, intentos: int = 4, espera: float = 10.0):
+    """Ejecuta el agente y guarda la traza. Reintenta con espera creciente cuando el modelo
+    responde 503/429/tiempo agotado. NO reintenta si en ese intento ya hubo una decisión de
+    aprobación humana (para no repetir ni duplicar una acción de riesgo alto). Si el error no
+    es transitorio, o se agotan los intentos, deja una traza de error y lo propaga."""
+    for numero in range(1, intentos + 1):
+        decisiones_antes = len(APROBACIONES)
+        try:
+            resultado = ejecutor.invoke({"entrada": entrada})
+            break
+        except Exception as error:
+            reintentable = (numero < intentos and es_error_transitorio(error)
+                            and len(APROBACIONES) == decisiones_antes)
+            if not reintentable:
+                registrar_traza_error(entrada, error, archivo)
+                raise
+            pausa = segundos_de_espera(error, espera * numero)
+            print(f"  (el modelo no está disponible: reintento {numero}/{intentos - 1} en {pausa:.0f} s)")
+            time.sleep(pausa)
+    return registrar_traza(entrada, resultado, archivo)
 
 
 ENTRADAS_DEMO = [
@@ -266,11 +326,16 @@ def main():
         print("Agente de evidencia. Escribe 'salir' para terminar.")
 
     pendientes = iter(entradas) if entradas else None
+    primera_entrada_hecha = False
     while True:
         if pendientes is not None:
             entrada = next(pendientes, None)
             if entrada is None:
                 break
+            if primera_entrada_hecha:
+                print(f"\n(pausa de {PAUSA_ENTRE_ENTRADAS_DEMO} s para no superar el límite del nivel gratuito)")
+                time.sleep(PAUSA_ENTRE_ENTRADAS_DEMO)
+            primera_entrada_hecha = True
             print(f"\nENTRADA: {entrada}")
         else:
             entrada = input("\nTu pregunta: ").strip()
@@ -278,7 +343,12 @@ def main():
                 break
             if not entrada:
                 continue
-        registro = ejecutar_con_traza(ejecutor, entrada)
+        try:
+            registro = ejecutar_con_traza(ejecutor, entrada)
+        except Exception as error:
+            # Mensaje corto en vez de un traceback; el programa sigue con la siguiente entrada.
+            print(f"  ERROR: {type(error).__name__}. El modelo no pudo responder (revisa tu llave o intenta de nuevo en unos minutos).")
+            continue
         for n, a in enumerate(registro["acciones"], 1):
             print(f"  Paso {n}: {a['herramienta']} ({a['nivel_riesgo']})")
         print("RESPUESTA:", registro["respuesta_final"])

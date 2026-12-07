@@ -15,7 +15,7 @@ load_dotenv()
 RAIZ = Path(__file__).resolve().parent.parent
 
 # Mismo modelo que elegiste en docs/documento_decision_arquitectura.md.
-MODELO_CHAT = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+MODELO_CHAT = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
 MODELO_EMBEDDINGS = os.getenv("GEMINI_EMBEDDINGS", "models/gemini-embedding-001")
 
 # vectorstore/ y vectorstore_simulado/ van en .gitignore: son contenido regenerable.
