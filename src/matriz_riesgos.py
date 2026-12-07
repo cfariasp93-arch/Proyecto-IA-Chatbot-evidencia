@@ -24,7 +24,7 @@ RIESGOS = [
     {
         "id": "R3", "riesgo": "Fuga de la API key de Gemini (capturas de pantalla, key en la URL de consumir_gemini.py, historial de git)",
         "probabilidad": 3, "impacto": 4,
-        "mitigacion": "Revocar la key expuesta y crear otra; .env en .gitignore; pasar la key por header y no por URL; preflight_check verifica .env ignorado.",
+        "mitigacion": "Incidente real: GitHub bloqueó un push con una llave en .env.example; se reescribió el commit local antes de subir, se cambió la llave y .env.example quedó con valores de ejemplo. .env está en .gitignore y preflight_check lo verifica. Falta pasar la llave por header en consumir_gemini.py en vez de por URL.",
         "bloque_ref": "B28", "estado": "parcial",
         "supervision": "Revisión manual del diff (git diff --staged) antes de cada push",
         "evidencia": "src/preflight.py",
@@ -32,7 +32,7 @@ RIESGOS = [
     {
         "id": "R4", "riesgo": "Límites del nivel gratuito (errores 429/503) o costos que se disparan al subir k",
         "probabilidad": 4, "impacto": 2,
-        "mitigacion": "Reintentos con backoff en src/cliente.py; medición de tokens y costo por consulta en registro_rag.",
+        "mitigacion": "Incidentes reales: errores 503, 429 por minuto y 429 diario durante las pruebas. El agente reintenta con la espera que indica Google y la demo hace pausas; src/cliente.py reintenta con backoff; registro_rag mide tokens y costo por consulta.",
         "bloque_ref": "B28", "estado": "construido", "supervision": None,
         "evidencia": "src/registro_rag.py",
     },
