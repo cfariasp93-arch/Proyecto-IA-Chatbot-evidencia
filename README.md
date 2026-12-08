@@ -250,6 +250,3 @@ Cuando termine, la solución queda en estas direcciones:
 - **Error al abrir el índice.** El índice de `vectorstore/` se creó con otra versión de Chroma. Borra la carpeta `vectorstore/` y vuelve a arrancar: se crea de nuevo.
 - **Cuidado:** `docker compose config` muestra los valores de `.env`, incluida tu clave. No lo ejecutes delante de una captura de pantalla.
 
-## Verificación cruzada
-
-El registro de la revisión del despliegue está en `docs/verificacion_cruzada.md`.
