@@ -250,3 +250,16 @@ Cuando termine, la solución queda en estas direcciones:
 - **Error al abrir el índice.** El índice de `vectorstore/` se creó con otra versión de Chroma. Borra la carpeta `vectorstore/` y vuelve a arrancar: se crea de nuevo.
 - **Cuidado:** `docker compose config` muestra los valores de `.env`, incluida tu clave. No lo ejecutes delante de una captura de pantalla.
 
+
+## Evidencia de ejecución (Bloque 38)
+
+- `docs/evidencia_compose.png`: salida de `docker compose ps` con `api` e `interfaz` en `healthy`, en los puertos 8000 y 8080.
+- `docs/evidencia_interfaz.png`: la interfaz en http://127.0.0.1:8080 respondiendo "¿Qué efecto tuvo la co-docencia en el programa Aula Abierta?" con el estado `respondida` y la fuente `D1`.
+- Modo de la corrida: [real con Gemini / simulado].
+- Verificadores: `verificar_dockerfile.py` 7 de 7 para `Dockerfile` e `interfaz/Dockerfile`; `buscar_secretos.py` 5 de 5 para la imagen `chatbot-evidencia/api:0.1` [y para `chatbot-evidencia/interfaz:0.1`]; `verificar_stack.py` [7 de 7].
+
+### Qué falló y cómo se resolvió
+
+- **Primeras consultas con Gemini real: 503.** La API respondió `servicio_no_disponible` porque la etapa de generación falló con `GoogleAPIError`. El servicio lo capturó y devolvió el error controlado, sin detalles internos. El mensaje exacto no se guardó, así que la causa no está confirmada (lo probable es cuota o saturación del nivel gratuito). Al reintentar, la consulta respondió con normalidad.
+- **`buscar_secretos.py` dio un falso positivo** en la comprobación de la imagen: la imagen base `python:3.11-slim` trae la variable pública `GPG_KEY` (huella para verificar la descarga de Python). Se excluyó esa variable en el verificador; no hay ningún secreto propio en la imagen.
+- **Verificación cruzada: no realizada.**
