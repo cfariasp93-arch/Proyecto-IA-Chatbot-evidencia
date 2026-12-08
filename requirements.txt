@@ -115,3 +115,7 @@ websockets==16.1.1
 xxhash==4.0.2
 yarl==1.25.1
 zstandard==0.25.0
+
+fastapi==0.165.2
+httpx2==2.16.0
+uvicorn==0.54.0
