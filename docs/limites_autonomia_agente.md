@@ -21,7 +21,7 @@ lo real es el punto de supervisión.
 
 Solo `enviar_informe_por_correo`. Antes de "enviar", la herramienta llama a
 `esperar_aprobacion(...)`, que muestra a la persona qué se enviará y a quién, y espera
-"s" por consola durante 30 segundos. Cualquier otra respuesta, o el silencio, cuenta como
+"s" por consola durante 60 segundos. Cualquier otra respuesta, o el silencio, cuenta como
 rechazo (se niega por defecto) y el correo no se envía. Cada decisión se guarda con
 `registrar_aprobacion(...)` en `aprobaciones_agente.jsonl` (herramienta, argumentos con el
 correo oculto, aprobado sí/no, fecha). Se puede comprobar con

@@ -21,7 +21,10 @@ La decisión de arquitectura (elección del modelo, comparación de candidatos y
 - Conexión autenticada con la API de Gemini funcionando (evidencias en `docs/`).
 - Comparación de tres modelos de Gemini con un mismo conjunto de preguntas. Modelo elegido, de forma provisional: **gemini-3.1-flash-lite**.
 - Banco de prompts con salida en JSON y una prueba que mide su consistencia.
-- Las pruebas actuales usan tres fragmentos ficticios entregados directamente en el prompt. La recuperación de documentos reales (RAG) se incorporará en las etapas siguientes.
+- Servicio RAG modular (`src/servicio_rag.py`) sobre un índice persistido en `vectorstore/`, con respuestas que citan su fuente, `trace_id` y registro estructurado sin contenido crudo.
+- Agente con herramientas y aprobación humana para acciones de riesgo (el envío de correo es **simulado**).
+- Registro de versiones de prompts, grafo de supervisión humana con LangGraph, filtro de inyección y matriz de 10 riesgos.
+- El corpus actual son tres documentos ficticios (D1–D3), por lo que las métricas son un caso muy pequeño.
 
 ## Estructura del repositorio
 
@@ -29,13 +32,29 @@ La decisión de arquitectura (elección del modelo, comparación de candidatos y
 .
 ├── src/
 │   ├── consumir_gemini.py        # conexión con la API de Gemini
-│   └── evaluacion_modelos.py     # comparación de modelos (latencia, costo y calidad)
+│   ├── evaluacion_modelos.py     # comparación de modelos (latencia, costo y calidad)
+│   ├── rag_evidencia.py          # corpus, índice vectorial, prompt y costo
+│   ├── servicio_rag.py           # servicio RAG de punta a punta (Gate 2)
+│   ├── observabilidad.py         # logging estructurado con trace_id
+│   ├── metricas_recuperacion.py  # precisión y recall de la recuperación
+│   ├── registro_rag.py           # latencia, tokens y costo por etapa
+│   ├── agente_evidencia.py       # agente con herramientas y aprobación humana
+│   ├── revisar_trazas.py         # revisión de las trazas del agente
+│   ├── decision_personalizacion.py  # matriz RAG / PEFT / fine-tuning
+│   ├── registro_prompts.py       # versionado de prompts con huella
+│   ├── grafo_supervision.py      # supervisión humana con LangGraph
+│   ├── matriz_riesgos.py         # matriz de riesgos (versión del Bloque 32)
+│   └── matriz_riesgos_rag.py     # matriz de riesgos del Gate 2 (10 riesgos)
 ├── prompts/
 │   ├── banco.py                  # banco de prompts (BANCO_DE_PROMPTS)
 │   ├── test_consistencia.py      # prueba de consistencia del banco
-│   └── registro_resultados.json  # resultados de la última prueba (lo genera el script)
-├── docs/                         # decisión de arquitectura, diagrama y evidencias
-├── tests/                        # pruebas del código
+│   ├── registro_resultados.json  # resultados de la última prueba (lo genera el script)
+│   └── registro_versiones.json   # versiones de prompts con su huella
+├── docs/                         # decisiones, matriz de riesgos, checklist y evidencias
+├── tests/                        # pruebas del código (43)
+├── test_gate2.py                 # los 4 criterios no compensables del Gate 2
+├── verificar_entorno.py          # comprueba entorno, clave e índice
+├── rubrica_gate2.py              # autoevaluación del Gate 2
 ├── requirements.txt              # dependencias de Python
 ├── .env.example                  # plantilla de variables de entorno, sin valores reales
 └── .gitignore                    # archivos ignorados por Git (entorno virtual, .env)
@@ -89,3 +108,94 @@ El banco (`prompts/banco.py`) reúne cuatro prompts de la aplicación, cada uno 
 - Ningún secreto (contraseña, llave de API, token) va escrito directamente en el código ni en ningún archivo que se suba al repositorio.
 - Cada proyecto nuevo tiene su propio entorno virtual: no se comparten dependencias entre proyectos distintos.
 - Todo el trabajo que se entrega en este programa vive en un repositorio de GitHub, sin excepción.
+
+## Instalación y uso (Gate 2)
+
+Requisitos: Python 3.10 o superior (probado con 3.14).
+
+```bash
+python -m venv venv
+source venv/bin/activate         # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # y pega tu GEMINI_API_KEY en .env (nunca se sube a Git)
+python verificar_entorno.py      # confirma entorno, clave (sin mostrarla) e índice
+```
+
+Indexar el corpus (idempotente: no recalcula lo que ya está indexado):
+
+```bash
+python -m src.rag_evidencia --indexar
+```
+
+Agregar o reemplazar un documento sin reindexar todo:
+
+```bash
+python -m src.rag_evidencia --actualizar D4 --titulo "Titulo" --texto "Contenido del documento"
+```
+
+Consultar de punta a punta (respuesta con fuente, trace_id y registro de consumo):
+
+```bash
+python -m src.servicio_rag --pregunta "¿Qué efecto tuvo la co-docencia en Aula Abierta?"
+```
+
+Sin API key (modelo y embeddings de prueba): agrega `--simulado`.
+Punto de supervisión humana (propone el prompt v2 y espera tu aprobación): agrega `--supervision`.
+
+Medición y pruebas:
+
+```bash
+python -m src.metricas_recuperacion     # precisión y recall de la recuperación
+python -m src.registro_rag --evaluacion # latencia y costo por etapa
+python -m pytest -q                     # todas las pruebas
+python -m pytest test_gate2.py -v       # los 4 criterios no compensables
+```
+
+Documentos: `docs/decision_personalizacion.md`, `docs/matriz_riesgos.md`, `docs/limites_autonomia_agente.md`, `docs/checklist_gate2.md`.
+
+## Gate 2: evidencia de ejecución y límites conocidos
+
+### Pruebas automáticas (modo simulado, sin llamar a Gemini)
+
+- `python -m pytest -q`: 43 pruebas en `tests/`, todas pasan.
+- `python -m pytest test_gate2.py -v`: 4 pruebas, una por cada criterio no compensable, todas pasan.
+
+### Corrida real con Gemini (`GATE2_REAL=1 python -m pytest test_gate2.py -v`)
+
+- **Primera corrida: 2 pruebas fallaron.** `test_1_pipeline_sin_excepciones` y `test_2_respuesta_cita_fuente` fallaron con `GoogleAPIError` en la etapa de generación. La corrida tardó 69 s. El servicio no se cayó: capturó el error, lo registró como `error_servicio` y devolvió una respuesta controlada. La prueba lo cuenta como fallo porque no hubo respuesta con fuente. No se guardó el mensaje completo del error, así que la causa exacta no está confirmada. Lo más probable es saturación o cuota del nivel gratuito de Gemini, como en los errores 503 y 429 que ya aparecieron en el agente.
+- **Segunda corrida: 4 de 4 pruebas pasan** (38,8 s), sin cambios en el código entre ambas corridas.
+- Interpretación: el fallo fue intermitente y externo al código. No se volvió a medir la tasa de fallos y por eso no se puede afirmar que no se repetirá.
+
+### Corridas manuales
+
+- `python -m src.servicio_rag`: respuesta con cita `[D1]`, 643 tokens de entrada y 88 de salida, y `trace_id` en cada evento del log. Tiempos de la etapa de generación observados: 1,6 s, 6,7 s y 1,5 s (la variación es alta).
+- `python -m src.servicio_rag --supervision`: probado dos veces, aprobando (`s`, la versión v2 queda activa) y rechazando (`n`, se mantiene la versión v1).
+- `python -m src.metricas_recuperacion` (embeddings reales, P1–P5; P3 y P4 quedan fuera del promedio porque no tienen fuentes esperadas): k=1 con precisión 1,0 y recall 0,83; k=2 con precisión 0,67 y recall 1,0. El corpus tiene solo 3 documentos, por eso las cifras son muy variables.
+
+### Registro y datos personales
+
+- Los logs guardan solo longitudes, conteos e ids. `grep -ri "@" logs/` no devuelve coincidencias.
+
+### Qué NO está verificado
+
+- El prompt v2 no se validó contra las preguntas P1–P5 con el modelo real.
+- El filtro de inyección detecta frases conocidas con patrones de texto. No se probó con documentos hostiles reales.
+- El envío de correo del agente es simulado.
+- No se midió la tasa de fallos de la API en un número grande de corridas.
+
+### Autoevaluación
+
+Resultado de `python rubrica_gate2.py` con puntajes estimados: **promedio ponderado 78,0 sobre 100; los 4 criterios no compensables cumplidos; aprueba: no (umbral 80)**.
+
+| Dimensión | Peso | Puntaje estimado |
+|---|---|---|
+| Pipeline RAG funcional | 25 % | 85 |
+| Recuperación y citación | 15 % | 75 |
+| Costo, latencia y checklist | 10 % | 75 |
+| Personalización justificada | 15 % | 80 |
+| Observabilidad | 15 % | 80 |
+| Seguridad, versionado y gobernanza | 20 % | 70 |
+
+Criterios no compensables (todos verificados con `test_gate2.py` y corridas manuales): pipeline sin excepciones, respuestas con fuente, logs sin contenido crudo y supervisión humana funcionando.
+
+El puntaje más bajo es el de seguridad y gobernanza, porque el prompt v2 no se ha validado contra P1–P5 y el filtro de inyección no se ha probado con documentos hostiles reales. Es el siguiente trabajo pendiente para llegar al umbral de 80.

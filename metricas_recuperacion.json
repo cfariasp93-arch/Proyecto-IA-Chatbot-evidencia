@@ -1,0 +1,138 @@
+{
+  "fecha": "2026-12-08T11:58:06.834377+00:00",
+  "resultados": [
+    {
+      "k": 1,
+      "simulado": false,
+      "casos": [
+        {
+          "id": "P1",
+          "recuperados": [
+            "D1"
+          ],
+          "esperados": [
+            "D1"
+          ],
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        {
+          "id": "P2",
+          "recuperados": [
+            "D1"
+          ],
+          "esperados": [
+            "D1",
+            "D3"
+          ],
+          "precision": 1.0,
+          "recall": 0.5
+        },
+        {
+          "id": "P3",
+          "recuperados": [
+            "D3"
+          ],
+          "esperados": [],
+          "precision": null,
+          "recall": null
+        },
+        {
+          "id": "P4",
+          "recuperados": [
+            "D2"
+          ],
+          "esperados": [],
+          "precision": null,
+          "recall": null
+        },
+        {
+          "id": "P5",
+          "recuperados": [
+            "D3"
+          ],
+          "esperados": [
+            "D3"
+          ],
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      ],
+      "precision_promedio": 1.0,
+      "recall_promedio": 0.833,
+      "casos_sin_esperados": [
+        "P3",
+        "P4"
+      ]
+    },
+    {
+      "k": 2,
+      "simulado": false,
+      "casos": [
+        {
+          "id": "P1",
+          "recuperados": [
+            "D1",
+            "D2"
+          ],
+          "esperados": [
+            "D1"
+          ],
+          "precision": 0.5,
+          "recall": 1.0
+        },
+        {
+          "id": "P2",
+          "recuperados": [
+            "D1",
+            "D3"
+          ],
+          "esperados": [
+            "D1",
+            "D3"
+          ],
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        {
+          "id": "P3",
+          "recuperados": [
+            "D3",
+            "D1"
+          ],
+          "esperados": [],
+          "precision": null,
+          "recall": null
+        },
+        {
+          "id": "P4",
+          "recuperados": [
+            "D2",
+            "D3"
+          ],
+          "esperados": [],
+          "precision": null,
+          "recall": null
+        },
+        {
+          "id": "P5",
+          "recuperados": [
+            "D3",
+            "D1"
+          ],
+          "esperados": [
+            "D3"
+          ],
+          "precision": 0.5,
+          "recall": 1.0
+        }
+      ],
+      "precision_promedio": 0.667,
+      "recall_promedio": 1.0,
+      "casos_sin_esperados": [
+        "P3",
+        "P4"
+      ]
+    }
+  ]
+}
