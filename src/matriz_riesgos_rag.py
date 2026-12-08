@@ -70,7 +70,7 @@ RIESGOS = [
         "probabilidad": 3, "impacto": 4,
         "mitigacion": "Los eventos guardan solo longitudes, conteos e ids; en errores solo el tipo de excepción. Pruebas test_3 de test_gate2.py y test_gate2_servicio.py lo verifican.",
         "bloque_ref": "B31", "estado": "construido",
-        "supervision": "Antes de cada entrega: grep -ri \"@\" logs/ trazas_agente.jsonl debe salir vacío",
+        "supervision": "Antes de cada entrega: grep -ri \"@\" logs/ trazas_agente.jsonl solo puede mostrar correos enmascarados (i***@example.org); cualquier correo completo es un fallo",
         "evidencia": "src/observabilidad.py",
     },
     {

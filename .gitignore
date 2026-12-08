@@ -19,11 +19,10 @@ Thumbs.db
 
 # Logs
 *.log
+logs/
 
+# Índices locales y resultados del modo simulado
 vectorstore/
 vectorstore_simulado/
-logs/
 registros_latencia_costo_simulado.jsonl
-metricas_recuperacion_simulado.jsonvectorstore/
-vectorstore_simulado/
-logs/
+metricas_recuperacion_simulado.json
