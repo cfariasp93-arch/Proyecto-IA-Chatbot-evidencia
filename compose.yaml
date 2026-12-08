@@ -1,0 +1,26 @@
+name: chatbot-evidencia
+
+services:
+  api:
+    build: .
+    image: chatbot-evidencia/api:0.1
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      ENTORNO: ${ENTORNO:-desarrollo}
+      SERVICIO_SIMULADO: ${SERVICIO_SIMULADO:-0}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./vectorstore:/app/vectorstore
+
+  interfaz:
+    build: ./interfaz
+    image: chatbot-evidencia/interfaz:0.1
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8080:8000"
+    depends_on:
+      api:
+        condition: service_healthy

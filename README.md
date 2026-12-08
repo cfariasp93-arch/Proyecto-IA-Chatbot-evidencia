@@ -199,3 +199,57 @@ Resultado de `python rubrica_gate2.py` con puntajes estimados: **promedio ponder
 Criterios no compensables (todos verificados con `test_gate2.py` y corridas manuales): pipeline sin excepciones, respuestas con fuente, logs sin contenido crudo y supervisión humana funcionando.
 
 El puntaje más bajo es el de seguridad y gobernanza, porque el prompt v2 no se ha validado contra P1–P5 y el filtro de inyección no se ha probado con documentos hostiles reales. Es el siguiente trabajo pendiente para llegar al umbral de 80.
+
+
+## Requisitos
+
+- Docker Desktop, que incluye Docker Compose. Compruébalo con `docker compose version`.
+- Los puertos 8000 y 8080 libres en tu equipo.
+- Una clave de la API de Gemini (opcional: sin clave puedes usar el modo simulado, ver Configuración).
+- Opcional, para los verificadores: Python 3.10 o superior y las librerías de `requirements.txt`.
+
+## Configuración
+
+1. Copia el archivo de ejemplo: `cp .env.example .env`
+2. Completa los valores en `.env`. El archivo `.env` no se sube a git.
+
+- `GEMINI_API_KEY` (secreto): clave de la API de Gemini, que se obtiene en Google AI Studio. Puede quedar vacía: el servicio arranca igual y `/salud` dice "sin clave", pero las consultas responden 503.
+- `GEMINI_MODEL` (configuración, opcional): modelo de chat. Por omisión, `gemini-3.1-flash-lite`.
+- `ENTORNO` (configuración): `desarrollo` o `produccion`. Por omisión, `desarrollo`.
+- `SERVICIO_SIMULADO` (configuración): con `1` el servicio usa un modelo y unos embeddings de prueba, sin clave y sin gastar cuota. Por omisión, `0` (modelo real).
+
+El índice de documentos se guarda en la carpeta `vectorstore/`, que el contenedor monta como volumen. Si no existe, el servicio lo crea en la primera consulta.
+
+## Cómo arrancar
+
+    docker compose up -d --build
+
+Cuando termine, la solución queda en estas direcciones:
+
+- API y su documentación: http://127.0.0.1:8000/docs
+- Interfaz web: http://127.0.0.1:8080
+
+## Cómo comprobar que funciona
+
+1. `docker compose ps` debe mostrar `api` e `interfaz` en `healthy`.
+2. Abre http://127.0.0.1:8000/salud: debe responder `"estado": "ok"`.
+3. Abre http://127.0.0.1:8080, escribe "¿Qué efecto tuvo la co-docencia en el programa Aula Abierta?" y pulsa Preguntar: debe aparecer una respuesta con sus fuentes (por ejemplo `D1`).
+4. Opcional: `python verificar_stack.py` levanta la composición, ejecuta la tabla de casos y la apaga; debe terminar con "7 de 7 comprobaciones cumplidas".
+5. Opcional: `python verificar_entrega.py` debe terminar con "7 de 7 comprobaciones cumplidas".
+
+## Cómo detener
+
+    docker compose down
+
+## Problemas frecuentes
+
+- **Bind for 0.0.0.0:8000 failed: port is already allocated.** Otro programa usa el puerto (por ejemplo, un `uvicorn` que dejaste corriendo). Ciérralo o cambia el número de la izquierda en `ports` de `compose.yaml`.
+- **`/salud` dice "sin clave" y las consultas responden 503.** No definiste `GEMINI_API_KEY` en `.env`. Defínela y recrea los contenedores con `docker compose up -d`, o usa `SERVICIO_SIMULADO=1`.
+- **Las consultas responden 503 aunque hay clave.** Puede ser cuota agotada o alta demanda de Gemini (errores 429 o 503). Espera un minuto, o usa `SERVICIO_SIMULADO=1`.
+- **La interfaz responde 502.** La API no está disponible: mira `docker compose logs api`.
+- **Error al abrir el índice.** El índice de `vectorstore/` se creó con otra versión de Chroma. Borra la carpeta `vectorstore/` y vuelve a arrancar: se crea de nuevo.
+- **Cuidado:** `docker compose config` muestra los valores de `.env`, incluida tu clave. No lo ejecutes delante de una captura de pantalla.
+
+## Verificación cruzada
+
+El registro de la revisión del despliegue está en `docs/verificacion_cruzada.md`.

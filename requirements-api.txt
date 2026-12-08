@@ -1,0 +1,10 @@
+# Dependencias del servicio API (las que se instalan dentro de la imagen Docker).
+# Versiones fijas, probadas con Python 3.11 (la misma de la imagen python:3.11-slim).
+fastapi==0.165.2
+uvicorn==0.56.0
+langchain-core==1.9.2
+langchain-google-genai==4.5.4
+langchain-chroma==1.2.0
+chromadb==1.5.9
+langgraph==1.2.25
+python-dotenv==1.2.4
